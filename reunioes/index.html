@@ -106,6 +106,16 @@ textarea{min-height:64px;resize:vertical}
 .tag.px{background:var(--gold);color:#13224a}
 .sair{display:none;position:fixed;right:14px;bottom:14px;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid #33467a;background:#1b2e5e;color:#fff;opacity:.35}
 .sair:hover,.sair:focus-visible{opacity:1}
+.tvact,.dica{display:none}
+body.tv .dica{display:block;margin:0 0 14px;font-size:18px;color:#b9c3de}
+body.tv .tvact{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}
+body.tv .tvact button{min-height:58px;padding:0 24px;border-radius:12px;border:2px solid #8fa3d6;background:#1b2e5e;color:#fff;font:700 26px/1 "Barlow Condensed",sans-serif}
+body.tv .tvact button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#13224a}
+body.tv .tvact button[data-res=venda][aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:#fff}
+body.tv .tvact button[data-res=sem_venda][aria-pressed=true]{background:var(--bad);border-color:var(--bad);color:#fff}
+body.tv .tvact button:focus,body.tv dialog :focus{outline:5px solid #ffd54a;outline-offset:4px;box-shadow:0 0 0 12px #ffd54a40}
+body.tv .row:focus-within{border-color:#ffd54a;box-shadow:0 0 0 3px #ffd54a}
+body.tv dialog .btn{min-height:56px;font-size:20px;padding:0 22px}
 body.tv{color-scheme:dark;font-size:20px}
 body.tv .wrap{max-width:none}
 body.tv .dnav,body.tv .bar,body.tv .ctrl,body.tv .cl button,body.tv #aviso{display:none}
@@ -160,6 +170,7 @@ body.tv .cl small{font-size:15px}body.tv .cl b{font-size:32px}
     </div>
   </div>
   <p class="note" id="aviso">Carregando reuniões…</p>
+  <p class="dica" id="dicaTV">Controle remoto: setas ↑ ↓ ← → escolhem · OK confirma · Voltar cancela</p>
   <div class="list" id="lista"></div>
 </div></main>
 
@@ -241,7 +252,17 @@ function boxOf(r){
   return['',''];
 }
 
+let tvFoco=null;
+const chaveTV=b=>b&&b.closest&&b.closest('.tvact')?{id:b.dataset.id,st:b.dataset.st||'',res:b.dataset.res||''}:null;
+function refocaTV(k){
+  if(!k||!tvOn())return false;
+  const q=`.tvact [data-id="${CSS.escape(k.id)}"]`;
+  const b=document.querySelector(k.st?`${q}[data-st="${k.st}"]`:`${q}[data-res="${k.res}"]`)||document.querySelector(q);
+  if(b){b.focus({preventScroll:true});return true}
+  return false;
+}
 function render(){
+  const focoAntes=chaveTV(document.activeElement);
   $('#dia').value=dia;
   $('#titulo').textContent=dia===iso(new Date())?'Reuniões de hoje':'Reuniões · '+fmtDia(dia);
   const doDia=reunioes.filter(r=>r.data===dia);
@@ -262,6 +283,7 @@ function render(){
   proxId='';
   if(dia===iso(new Date())){const a=new Date(Date.now()-30*60000),lim=pad(a.getHours())+':'+pad(a.getMinutes());const p=vis.find(r=>r.status==='agendada'&&(r.hora||'')>=lim);if(p)proxId=p.id}
   $('#lista').innerHTML=vis.length?vis.map(rowHtml).join(''):`<div class="empty">Nenhuma reunião ${filtro?'deste closer ':''}neste dia.<br><button class="btn pri" style="margin-top:12px" data-nova>+ Nova reunião</button></div>`;
+  if(focoAntes)refocaTV(focoAntes);
 }
 
 function rowHtml(r){
@@ -281,12 +303,17 @@ function rowHtml(r){
   const id=esc(r.id);
   const stBtns=Object.entries(ST).map(([k,v])=>`<button type="button" data-st="${k}" data-id="${id}" aria-pressed="${r.status===k}">${v}</button>`).join('');
   const resBtns=r.status==='realizada'?`<div class="seg2 res" role="group" aria-label="Deu venda?">${[['venda','Deu venda'],['sem_venda','Sem venda']].map(([k,v])=>`<button type="button" data-res="${k}" data-v="${k}" data-id="${id}" aria-pressed="${r.resultado===k}">${v}</button>`).join('')}</div>`:'';
+  const tvRes=r.status==='realizada'?[['venda','$ Deu venda'],['sem_venda','Sem venda']].map(([k,v])=>`<button type="button" data-res="${k}" data-id="${id}" aria-pressed="${r.resultado===k}">${v}</button>`).join(''):'';
+  const tvBtns=`<div class="tvact" role="group" aria-label="Ações rápidas">`+
+    `<button type="button" data-st="realizada" data-id="${id}" aria-pressed="${r.status==='realizada'}">✓ Feita</button>`+
+    `<button type="button" data-st="remarcada" data-id="${id}" aria-pressed="${r.status==='remarcada'}">↻ Remarcar</button>`+
+    `<button type="button" data-st="nao_veio" data-id="${id}" aria-pressed="${r.status==='nao_veio'}">✗ Não veio</button>`+tvRes+`</div>`;
   return `<article class="row ${esc(r.status)}${r.id===proxId?' prox':''}">
     <div class="hora">${esc(r.hora||'--:--')}</div>
     <div class="box ${bc}" aria-label="${esc(ST[r.status]||'')}">${bt}</div>
     <div><div class="nm">${esc(r.cliente)} ${seg} ${tag}</div>
       <div class="meta">${meta.join('')}</div>
-      <div class="ctrl"><div class="seg2" role="group" aria-label="Status">${stBtns}</div>${resBtns}</div></div>
+      <div class="ctrl"><div class="seg2" role="group" aria-label="Status">${stBtns}</div>${resBtns}</div>${tvBtns}</div>
     <div class="cl"><small>Closer</small><b class="${r.closer?'':'vazio'}">${esc(r.closer||'Definir closer')}</b><br><button type="button" data-edit="${id}">Editar</button></div>
   </article>`;
 }
@@ -383,7 +410,7 @@ $('#frm').addEventListener('submit',async e=>{
 });
 
 // ---------- remarcar ----------
-function abrirRem(r){remId=r.id;$('#rInfo').textContent=r.cliente+' · hoje marcada para '+r.hora+' de '+r.data.split('-').reverse().slice(0,2).join('/');$('#r_data').value=r.data;$('#r_hora').value=r.hora;$('#dlgR').showModal()}
+function abrirRem(r){remId=r.id;$('#rInfo').textContent=r.cliente+' · hoje marcada para '+r.hora+' de '+r.data.split('-').reverse().slice(0,2).join('/');$('#r_data').value=r.data;$('#r_hora').value=r.hora;$('#dlgR').showModal();if(tvOn())setTimeout(()=>{const b=$('#frmR .btn.pri');b&&b.focus()},0)}
 $('#frmR').addEventListener('submit',async e=>{
   e.preventDefault();const r=reunioes.find(x=>x.id===remId);if(!r)return;
   const nd=$('#r_data').value||r.data,nh=$('#r_hora').value||r.hora,mudou=nd!==r.data||nh!==r.hora;
@@ -423,8 +450,47 @@ $('#btv').addEventListener('click',()=>{location.hash='tv';try{const p=document.
 $('#sair').addEventListener('click',()=>{location.hash='';try{if(document.fullscreenElement)document.exitFullscreen()}catch(_){}});
 setInterval(()=>{relogio();if(tvOn()){const h=iso(new Date());if(h!==dia){dia=h;carregar()}else render()}},30000);
 setInterval(()=>{if(!document.querySelector('dialog[open]'))carregar()},20000);
+let pausaAuto=0;
+document.addEventListener('focusin',e=>{const k=chaveTV(e.target);if(k)tvFoco=k});
+document.querySelectorAll('dialog').forEach(d=>d.addEventListener('close',()=>{if(tvOn())setTimeout(()=>{if(!document.querySelector('dialog[open]')&&!chaveTV(document.activeElement))refocaTV(tvFoco)},0)}));
+const focaveis=c=>[...c.querySelectorAll('button,input,select,textarea')].filter(x=>!x.disabled&&x.offsetParent!==null&&getComputedStyle(x).visibility!=='hidden');
+function vaiPara(b){if(!b)return;b.focus({preventScroll:true});b.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}
+document.addEventListener('keydown',e=>{
+  if(!tvOn())return;
+  const k=e.key,c=e.keyCode;
+  const dir=k==='ArrowUp'||c===38?'up':k==='ArrowDown'||c===40?'down':k==='ArrowLeft'||c===37?'left':k==='ArrowRight'||c===39?'right':'';
+  const voltar=c===10009||c===461||k==='GoBack'||k==='BrowserBack';
+  if(!dir&&!voltar)return;
+  pausaAuto=Date.now()+3*60000;
+  const dlg=document.querySelector('dialog[open]'),a=document.activeElement;
+  if(voltar){if(dlg){e.preventDefault();dlg.querySelector('[data-close],#pCanc')?.click()||dlg.close()}return}
+  if(dlg){
+    const campo=a&&a.matches('input,select,textarea');
+    if(campo&&(dir==='left'||dir==='right'))return;
+    if(a&&a.matches('select')&&(dir==='up'||dir==='down'))return;
+    const l=focaveis(dlg),i=l.indexOf(a),n=dir==='up'||dir==='left'?i-1:i+1;
+    if(l[n]){e.preventDefault();l[n].focus()}
+    return;
+  }
+  const linhas=[...document.querySelectorAll('#lista .row')].filter(r=>r.querySelector('.tvact button'));
+  e.preventDefault();
+  if(!linhas.length){window.scrollBy({top:(dir==='up'?-1:1)*innerHeight*.6,behavior:'smooth'});return}
+  const atual=a&&a.closest&&a.closest('.tvact')?a:null;
+  if(!atual){const p=document.querySelector('#lista .row.prox')||linhas[0];vaiPara(p.querySelector('.tvact button'));return}
+  // vai para o botão mais próximo na direção da seta (funciona com a lista em 1 ou 2 colunas)
+  const r0=atual.getBoundingClientRect(),cx=r0.left+r0.width/2,cy=r0.top+r0.height/2;
+  let alvo=null,melhor=Infinity;
+  document.querySelectorAll('#lista .tvact button').forEach(bt=>{
+    if(bt===atual)return;const q=bt.getBoundingClientRect(),dx=q.left+q.width/2-cx,dy=q.top+q.height/2-cy;let p,l;
+    if(dir==='up'){if(dy>-5)return;p=-dy;l=Math.abs(dx)}else if(dir==='down'){if(dy<5)return;p=dy;l=Math.abs(dx)}
+    else if(dir==='left'){if(dx>-5)return;p=-dx;l=Math.abs(dy)}else{if(dx<5)return;p=dx;l=Math.abs(dy)}
+    const nota=p+l*2;if(nota<melhor){melhor=nota;alvo=bt}
+  });
+  if(alvo){vaiPara(alvo);return}
+  if(dir==='up'||dir==='down')window.scrollTo({top:dir==='up'?0:document.scrollingElement.scrollHeight,behavior:'smooth'});
+});
 let desce=true;
-setInterval(()=>{if(!tvOn())return;const el=document.scrollingElement,max=el.scrollHeight-innerHeight;if(max<20)return;
+setInterval(()=>{if(!tvOn()||Date.now()<pausaAuto||chaveTV(document.activeElement))return;const el=document.scrollingElement,max=el.scrollHeight-innerHeight;if(max<20)return;
   const fim=matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth';window.scrollTo({top:desce?max:0,behavior:fim});desce=!desce},15000);
 relogio();
 document.body.classList.toggle('tv',tvOn());
